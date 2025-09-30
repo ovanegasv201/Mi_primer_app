@@ -1,0 +1,211 @@
+<!doctype html>
+
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DarkPOS - Clientes/Productos/Pagos</title>
+<style>
+:root{--bg:#121212;--surface-1:#1f1f1f;--surface-2:#2a2a2a;--border:#333;--text:#e6e6e6;--muted:#bfbfbf;--accent:#4a90e2;--radius:8px}
+*{box-sizing:border-box} body{margin:0;font-family:system-ui,Arial;background:var(--bg);color:var(--text)}
+header{display:flex;justify-content:space-between;align-items:center;padding:16px;background:var(--surface-1);border-bottom:1px solid var(--border)}
+nav{display:flex;gap:.5rem} .nav-link{padding:10px 12px;border-radius:8px;text-decoration:none;color:var(--muted);cursor:pointer}
+.nav-link[aria-current="true"]{background:var(--surface-2);color:var(--text)}
+main{padding:24px} .card{background:var(--surface-1);padding:16px;border-radius:8px;margin-bottom:16px;border:1px solid var(--border)}
+form{display:grid;gap:12px} label{font-size:13px;color:var(--muted)} input,select,button{font-family:inherit}
+input,select{padding:8px;border-radius:6px;border:1px solid #393939;background:transparent;color:var(--text)}
+.btn{padding:8px 12px;border-radius:8px;background:var(--accent);color:#fff;font-weight:600;border:none;cursor:pointer}
+table{width:100%;border-collapse:collapse;margin-top:12px} th,td{padding:8px;border-bottom:1px solid var(--border);font-size:14px} th{color:var(--text)}
+.section{display:none} .section.active{display:block} .status-paid{color:#7bd389} .status-pending{color:#ffd166} .muted{color:var(--muted)} .flex{display:flex;gap:8px;align-items:center}
+.modal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.6)} .modal.show{display:flex}
+.modal .panel{background:var(--surface-1);padding:16px;border-radius:10px;border:1px solid var(--border)}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+<strong>DarkPOS</strong>
+<nav>
+<a class="nav-link" data-target="cliente" aria-current="true">Cliente</a>
+<a class="nav-link" data-target="productos">Productos</a>
+<a class="nav-link" data-target="detalle">Detalle</a>
+<a class="nav-link" data-target="pagos">Pagos</a>
+</nav>
+</header>
+<main><section id="cliente" class="card section active">
+<h2>Clientes</h2>
+<form id="formCliente">
+<label>ID Cliente <input id="idCliente" required></label>
+<label>Nombre <input id="nombre" required></label>
+<label>Apellido <input id="apellido" required></label>
+<label>Teléfono <input id="telefono"></label>
+<label>Correo <input id="correo" type="email"></label>
+<label>Fecha ingreso <input id="fechaIngreso" type="date" required></label>
+<button class="btn">Guardar</button>
+</form>
+<table>
+<thead><tr><th>ID</th><th>Nombre</th><th>Apellido</th><th>Teléfono</th><th>Correo</th><th>Fecha Ingreso</th><th>Acción</th></tr></thead>
+<tbody id="clientesBody"></tbody>
+</table>
+</section><section id="productos" class="card section">
+<h2>Productos</h2>
+<form id="formProducto">
+<label>Cliente <select id="pClienteId"><option value="">--Sin cliente--</option></select></label>
+<label>Nombre <input id="pNombre" required></label>
+<label>Código <input id="pCodigo"></label>
+<label>Precio <input id="pPrecio" type="number" min="0" required></label>
+<label>Cantidad <input id="pCantidad" type="number" min="1" required></label>
+<label>Fecha solicitud <input id="pFechaSolicitud" type="date" required></label>
+<button class="btn">Agregar</button>
+</form>
+<table>
+<thead><tr><th>Cliente</th><th>Nombre</th><th>Código</th><th>Total</th><th>Pagado</th><th>Restante</th><th>Estado</th><th>Fecha</th><th>Acción</th></tr></thead>
+<tbody id="productosBody"></tbody>
+</table>
+</section><section id="detalle" class="card section">
+<h2>Detalle</h2>
+<div class="flex" style="margin-bottom:12px">
+<button class="btn" onclick="mostrarVista('pendiente')">Pendientes</button>
+<button class="btn" onclick="mostrarVista('pagado')">Pagados</button>
+<button class="btn" onclick="mostrarVista('todos')">Todos</button>
+<button class="btn" onclick="descargarTodoCSV()">Descargar todo (CSV)</button>
+</div>
+<table>
+<thead><tr><th>Cliente</th><th>Producto</th><th>Código</th><th>Total</th><th>Pagado</th><th>Restante</th><th>Estado</th><th>Fecha</th></tr></thead>
+<tbody id="listaProductos"></tbody>
+</table>
+</section><section id="pagos" class="card section">
+<h2>Pagos</h2>
+<label>Cliente <select id="selectCliente"><option value="">--Seleccione--</option></select></label>
+<label>Fecha inicio <input id="fInicio" type="date"></label>
+<label>Fecha fin <input id="fFin" type="date"></label>
+<button class="btn" id="btnCalcular">Calcular adeudo</button>
+<p>Total adeudado: <span id="totalAdeudado">C$ 0.00</span></p>
+<button class="btn" id="btnAbrirPagar">Pagar</button>
+<button class="btn" onclick="descargarCSVPagos()">Descargar pagos</button>
+<table>
+<thead><tr><th>Cliente</th><th>Producto</th><th>Total</th><th>Pagado</th><th>Restante</th><th>Estado</th></tr></thead>
+<tbody id="tablaPagosBody"></tbody>
+</table>
+</section>
+</main>
+</div><div class="modal" id="modalPagar"><div class="panel">
+<h3>Pagar</h3>
+<label>Monto <input id="montoPagar" type="number" min="0"></label>
+<button class="btn" id="confirmarPagar">Confirmar</button>
+<button class="btn" onclick="cerrarModal()">Cerrar</button>
+</div></div><script>
+const state={clientes:[],productos:[],pagos:[]};
+const qs=s=>document.querySelector(s);
+function formatMoney(v){return 'C$ '+Number(v).toFixed(2);}
+
+// Navegación
+const navLinks=document.querySelectorAll('.nav-link');
+const sections=document.querySelectorAll('.section');
+function setActive(id){sections.forEach(s=>s.classList.toggle('active',s.id===id));navLinks.forEach(a=>a.setAttribute('aria-current',a.dataset.target===id));}
+navLinks.forEach(a=>a.addEventListener('click',()=>setActive(a.dataset.target)));
+
+// Clientes
+function renderClientes(){
+  const body=qs('#clientesBody');body.innerHTML='';
+  state.clientes.forEach((c,i)=>{
+    body.innerHTML+=`<tr><td>${c.id}</td><td>${c.nombre}</td><td>${c.apellido}</td><td>${c.telefono}</td><td>${c.correo}</td><td>${c.fechaIngreso}</td><td><button class='btn' onclick='editarCliente(${i})'>Editar</button></td></tr>`;
+  });
+  const select=qs('#pClienteId');select.innerHTML='<option value="">--Sin cliente--</option>'+state.clientes.map(c=>`<option value='${c.id}'>${c.nombre} ${c.apellido}</option>`).join('');
+  const selPag=qs('#selectCliente');selPag.innerHTML='<option value="">--Seleccione--</option>'+state.clientes.map(c=>`<option value='${c.id}'>${c.nombre} ${c.apellido}</option>`).join('');
+}
+qs('#formCliente').addEventListener('submit',e=>{
+  e.preventDefault();
+  const id=qs('#idCliente').value.trim();
+  if(state.clientes.some(c=>c.id===id)){alert('ID duplicado');return;}
+  state.clientes.push({id,nombre:qs('#nombre').value,apellido:qs('#apellido').value,telefono:qs('#telefono').value,correo:qs('#correo').value,fechaIngreso:qs('#fechaIngreso').value});
+  e.target.reset();renderClientes();renderProductos();renderDetalle();
+});
+function editarCliente(index){
+  const c=state.clientes[index];
+  const nombre=prompt('Nombre',c.nombre); if(nombre!==null)c.nombre=nombre;
+  const apellido=prompt('Apellido',c.apellido); if(apellido!==null)c.apellido=apellido;
+  const telefono=prompt('Teléfono',c.telefono); if(telefono!==null)c.telefono=telefono;
+  const correo=prompt('Correo',c.correo); if(correo!==null)c.correo=correo;
+  const fecha=prompt('Fecha Ingreso',c.fechaIngreso); if(fecha!==null)c.fechaIngreso=fecha;
+  renderClientes();renderProductos();renderDetalle();
+}
+
+// Productos
+function renderProductos(){
+  const body=qs('#productosBody');body.innerHTML='';
+  state.productos.forEach((p,i)=>{
+    body.innerHTML+=`<tr><td>${p.clienteName}</td><td>${p.nombre}</td><td>${p.codigo}</td><td>${p.total}</td><td>${p.pagado}</td><td>${p.restante}</td><td>${p.estado}</td><td>${p.fecha}</td><td><button class='btn' onclick='editarProducto(${i})'>Editar</button></td></tr>`;
+  });
+}
+qs('#formProducto').addEventListener('submit',e=>{
+  e.preventDefault();
+  const cliente=state.clientes.find(c=>c.id===qs('#pClienteId').value);
+  const total=parseFloat(qs('#pPrecio').value)*parseFloat(qs('#pCantidad').value);
+  state.productos.push({id:Date.now(),clienteName:cliente?cliente.nombre+' '+cliente.apellido:'Sin cliente',nombre:qs('#pNombre').value,codigo:qs('#pCodigo').value,total:total,pagado:0,restante:total,estado:'Pendiente',fecha:qs('#pFechaSolicitud').value});
+  e.target.reset();renderProductos();renderDetalle();
+});
+function editarProducto(index){
+  const p=state.productos[index];
+  const nombre=prompt('Nombre',p.nombre); if(nombre!==null)p.nombre=nombre;
+  const codigo=prompt('Código',p.codigo); if(codigo!==null)p.codigo=codigo;
+  const precio=parseFloat(prompt('Precio',p.total/p.cantidad||0)); if(!isNaN(precio))p.total=precio*(p.cantidad||1); p.restante=p.total-p.pagado;
+  const cantidad=parseFloat(prompt('Cantidad',p.cantidad||1)); if(!isNaN(cantidad))p.cantidad=cantidad; p.total=p.cantidad*(p.total/p.cantidad||1); p.restante=p.total-p.pagado;
+  const fecha=prompt('Fecha',p.fecha); if(fecha!==null)p.fecha=fecha;
+  if(p.restante<=0)p.estado='Pagado'; else p.estado='Pendiente';
+  renderProductos();renderDetalle();
+}
+
+// Detalle
+function renderDetalle(tipo='todos'){
+  let lista=state.productos;
+  if(tipo==='pendiente') lista=lista.filter(p=>p.estado==='Pendiente');
+  if(tipo==='pagado') lista=lista.filter(p=>p.estado==='Pagado');
+  const tbody=qs('#listaProductos');
+  tbody.innerHTML=lista.map(p=>`<tr><td>${p.clienteName}</td><td>${p.nombre}</td><td>${p.codigo}</td><td>${p.total}</td><td>${p.pagado}</td><td>${p.restante}</td><td>${p.estado}</td><td>${p.fecha}</td></tr>`).join('');
+}
+function mostrarVista(tipo){renderDetalle(tipo);}
+
+// Pagos
+qs('#btnCalcular').addEventListener('click',()=>{
+  const clienteId=qs('#selectCliente').value;
+  let lista=state.productos.filter(p=>p.estado!=='Pagado');
+  if(clienteId) lista=lista.filter(p=>p.clienteName.includes(state.clientes.find(c=>c.id===clienteId).nombre));
+  const total=lista.reduce((s,p)=>s+p.restante,0);
+  qs('#totalAdeudado').textContent=formatMoney(total);
+  const tb=qs('#tablaPagosBody');tb.innerHTML='';
+  lista.forEach(p=>{tb.innerHTML+=`<tr><td>${p.clienteName}</td><td>${p.nombre}</td><td>${p.total}</td><td>${p.pagado}</td><td>${p.restante}</td><td>${p.estado}</td></tr>`});
+});
+qs('#btnAbrirPagar').addEventListener('click',()=>qs('#modalPagar').classList.add('show'));
+function cerrarModal(){qs('#modalPagar').classList.remove('show');}
+qs('#confirmarPagar').addEventListener('click',()=>{
+  let monto=parseFloat(qs('#montoPagar').value); if(isNaN(monto)||monto<=0){alert('Monto inválido');return;}
+  const clienteId=qs('#selectCliente').value;
+  let lista=state.productos.filter(p=>p.estado!=='Pagado');
+  if(clienteId) lista=lista.filter(p=>p.clienteName.includes(state.clientes.find(c=>c.id===clienteId).nombre));
+  lista.sort((a,b)=>a.fecha.localeCompare(b.fecha));
+  for(const p of lista){
+    if(monto<=0) break;
+    const aplicar=Math.min(p.restante,monto);
+    p.pagado+=aplicar; p.restante-=aplicar; if(p.restante<=0)p.estado='Pagado';
+    monto-=aplicar;
+  }
+  cerrarModal(); renderDetalle(); renderProductos();
+});
+
+// Descargas CSV
+function descargarTodoCSV(){
+  const rows=[["Tipo","Cliente","Nombre","Codigo","Total","Pagado","Restante","Fecha","Estado"]];
+  state.productos.forEach(p=>rows.push(["Producto",p.clienteName,p.nombre,p.codigo,p.total,p.pagado,p.restante,p.fecha,p.estado]));
+  const csv=rows.map(r=>r.join(',')).join('\n');
+  const blob=new Blob([csv],{type:'text/csv'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='todo.csv'; a.click();
+}
+function descargarCSVPagos(){
+  const rows=[["Cliente","Producto","Total","Pagado","Restante","Estado"]];
+  state.productos.filter(p=>p.pagado>0).forEach(p=>rows.push([p.clienteName,p.nombre,p.total,p.pagado,p.restante,p.estado]));
+  const csv=rows.map(r=>r.join(',')).join('\n');
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'})); a.download='pagos.csv'; a.click();
+}
+
+</script></body>
+</html>
